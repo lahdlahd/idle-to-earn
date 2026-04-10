@@ -12,13 +12,14 @@ const riskOptions = [
 ] as const;
 
 export function BalanceScanner() {
-  const { isConnected, idleUsd } = useBalances();
+  const { isConnected, idleUsd, primaryIdleBalance } = useBalances();
   const riskLevel = useEarnStore((state) => state.riskLevel);
   const setRiskLevel = useEarnStore((state) => state.setRiskLevel);
   const strategyQuery = useYieldStrategy({
     idleUsd,
     riskLevel,
     enabled: isConnected && idleUsd > 0,
+    preferredSymbol: primaryIdleBalance?.symbol,
   });
 
   const apy = strategyQuery.data?.strategy.apy ?? 0;

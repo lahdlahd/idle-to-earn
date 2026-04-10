@@ -9,13 +9,14 @@ import { useYieldStrategy } from "@/hooks/useYieldStrategy";
 import { useEarnStore } from "@/store/earn-store";
 
 export function HomeClient() {
-  const { isConnected, idleUsd } = useBalances();
+  const { isConnected, idleUsd, primaryIdleBalance } = useBalances();
   const riskLevel = useEarnStore((state) => state.riskLevel);
 
   const strategyQuery = useYieldStrategy({
     idleUsd,
     riskLevel,
     enabled: isConnected && idleUsd > 0,
+    preferredSymbol: primaryIdleBalance?.symbol,
   });
 
   return (
@@ -43,6 +44,7 @@ export function HomeClient() {
           idleUsd={idleUsd}
           isConnected={isConnected}
           strategy={strategyQuery.data?.strategy}
+          primaryIdleBalance={primaryIdleBalance}
         />
         <Dashboard />
       </div>

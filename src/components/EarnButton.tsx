@@ -1,7 +1,9 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
+import { useAccount, useSendTransaction } from "wagmi";
 
+import type { BalanceItem } from "@/lib/types";
 import type { YieldStrategy, EarnRouteResponse, WithdrawRouteResponse } from "@/lib/types";
 import { useEarnStore } from "@/store/earn-store";
 
@@ -9,9 +11,12 @@ type EarnButtonProps = {
   strategy?: YieldStrategy;
   idleUsd: number;
   isConnected: boolean;
+  primaryIdleBalance?: BalanceItem;
 };
 
-export function EarnButton({ strategy, idleUsd, isConnected }: EarnButtonProps) {
+export function EarnButton({ strategy, idleUsd, isConnected, primaryIdleBalance }: EarnButtonProps) {
+  const { address, chainId } = useAccount();
+  const { sendTransactionAsync, isPending: isTxPending } = useSendTransaction();
   const setActiveStrategyLabel = useEarnStore((state) => state.setActiveStrategyLabel);
   const addEarnings = useEarnStore((state) => state.addEarnings);
   const setLastMessage = useEarnStore((state) => state.setLastMessage);
@@ -26,6 +31,11 @@ export function EarnButton({ strategy, idleUsd, isConnected }: EarnButtonProps) 
         body: JSON.stringify({
           amountUsd: idleUsd,
           strategyId: strategy?.id,
+          walletAddress: address,
+          fromChainId: primaryIdleBalance?.chainId ?? chainId,
+          symbol: primaryIdleBalance?.symbol,
+          rawAmount: primaryIdleBalance?.rawAmount,
+          decimals: primaryIdleBalance?.decimals,
         }),
       });
 
@@ -36,11 +46,30 @@ export function EarnButton({ strategy, idleUsd, isConnected }: EarnButtonProps) 
       return (await response.json()) as EarnRouteResponse;
     },
     onSuccess: (result) => {
+      const run = async () => {
+        if (result.execution && address) {
+          const txHash = await sendTransactionAsync({
+            to: result.execution.to as `0x${string}`,
+            data: result.execution.data as `0x${string}` | undefined,
+            value: BigInt(result.execution.value),
+            chainId: result.execution.chainId,
+            account: address,
+          });
+          setLastMessage(`Transaction submitted: ${txHash.slice(0, 10)}...`);
+          return;
+        }
+
+        setLastMessage(result.message);
+      };
+
+      run().catch(() => {
+        setLastMessage("Wallet confirmation failed. You can retry safely.");
+      });
+
       if (strategy?.label) {
         setActiveStrategyLabel(strategy.label);
       }
       addEarnings(2);
-      setLastMessage(result.message);
     },
     onError: (error) => {
       setLastMessage(error instanceof Error ? error.message : "Something went wrong.");
@@ -70,7 +99,7 @@ export function EarnButton({ strategy, idleUsd, isConnected }: EarnButtonProps) 
     },
   });
 
-  const canEarn = isConnected && idleUsd > 0 && !earnMutation.isPending;
+  const canEarn = isConnected && idleUsd > 0 && !earnMutation.isPending && !isTxPending;
 
   return (
     <section className="rounded-3xl border border-white/60 bg-white/80 p-6 shadow-sm backdrop-blur-md">
@@ -81,7 +110,7 @@ export function EarnButton({ strategy, idleUsd, isConnected }: EarnButtonProps) 
           onClick={() => earnMutation.mutate()}
           className="w-full rounded-2xl bg-emerald-500 px-6 py-4 text-base font-semibold text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {earnMutation.isPending ? "Starting..." : "Start Earning"}
+          {earnMutation.isPending || isTxPending ? "Starting..." : "Start Earning"}
         </button>
         <button
           disabled={!isConnected || withdrawMutation.isPending}

@@ -6,6 +6,10 @@ export type BalanceItem = {
   amount: number;
   amountUsd: number;
   idleEligible: boolean;
+  chainId?: number;
+  decimals?: number;
+  tokenAddress?: string;
+  rawAmount?: string;
 };
 
 export type YieldStrategy = {
@@ -15,6 +19,16 @@ export type YieldStrategy = {
   apy: number;
   estimatedMonthlyUsd: number;
   riskLevel: RiskLevel;
+  source?: string;
+  protocol?: string;
+  chain?: string;
+};
+
+export type EarnExecutionRequest = {
+  chainId: number;
+  to: string;
+  data?: string;
+  value: string;
 };
 
 export type EarnRouteResponse = {
@@ -22,6 +36,8 @@ export type EarnRouteResponse = {
   txId: string;
   steps: string[];
   message: string;
+  execution?: EarnExecutionRequest;
+  routeProvider?: string;
 };
 
 export type WithdrawRouteResponse = {
