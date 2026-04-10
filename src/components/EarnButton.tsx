@@ -81,7 +81,7 @@ export function EarnButton({ strategy, idleUsd, isConnected, primaryIdleBalance 
       const response = await fetch("/api/withdraw", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountUsd: idleUsd }),
+        body: JSON.stringify({ amountUsd: idleUsd, walletAddress: address, chainId: chainId }),
       });
 
       if (!response.ok) {

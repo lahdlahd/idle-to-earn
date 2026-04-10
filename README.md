@@ -24,6 +24,7 @@ Idle -> Earn detects idle balances and starts yield generation in one click.
 - TailwindCSS
 - wagmi + viem for wallet + on-chain reads
 - LI.FI SDK for cross-chain routing integration path
+- PostgreSQL (`pg`) for event + yield persistence
 - React Query for async server state
 - Zustand for local app state
 
@@ -33,7 +34,7 @@ Idle -> Earn detects idle balances and starts yield generation in one click.
 2. App scans balances and detects idle funds.
 3. App fetches best strategy from `/api/yield`.
 4. User taps "Start Earning" once.
-5. Backend route (`/api/earn`) simulates routing/swap/bridge/deposit flow.
+5. Backend route (`/api/earn`) applies safety controls and prepares LI.FI execution when enabled.
 6. Dashboard updates with balances and earnings.
 7. User can tap "Withdraw" anytime.
 
@@ -45,9 +46,12 @@ Idle -> Earn detects idle balances and starts yield generation in one click.
 - Dashboard component: `src/components/Dashboard.tsx`
 - Hook: `src/hooks/useBalances.ts`
 - Hook: `src/hooks/useYieldStrategy.ts`
-- Mock API: `src/app/api/yield/route.ts`
+- Yield API: `src/app/api/yield/route.ts`
 - Earn API: `src/app/api/earn/route.ts`
 - Withdraw API: `src/app/api/withdraw/route.ts`
+- Health API: `src/app/api/health/route.ts`
+- Alerts API (admin): `src/app/api/alerts/route.ts`
+- History API: `src/app/api/history/route.ts`
 
 ## Quick Start
 
@@ -65,10 +69,27 @@ Copy `.env.example` into `.env.local` and configure:
 ```bash
 NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=
 ENABLE_REAL_LIFI=false
+DATABASE_URL=
+MAX_EXPOSURE_USD=1500
+MAX_SLIPPAGE_BPS=50
+ADMIN_API_KEY=
 ```
 
 - `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` enables WalletConnect QR connector.
 - `ENABLE_REAL_LIFI=true` enables live LI.FI tool lookup in the yield API.
+- `DATABASE_URL` stores deposit/withdraw/earning events and yield snapshots.
+- `MAX_EXPOSURE_USD` caps per-request deployable capital.
+- `MAX_SLIPPAGE_BPS` enforces slippage ceiling for LI.FI route requests.
+- `ADMIN_API_KEY` protects the `/api/alerts` endpoint.
+
+## Safety + Production Controls
+
+- Slippage ceiling and max exposure caps in earn route
+- Route fallback logging and health checks
+- Error boundary at app level (`src/app/error.tsx`)
+- Structured server logs for key actions
+- Database-backed event history for dashboard analytics
+- Basic test coverage (`npm run test`, `npm run test:coverage`)
 
 ## Demo Script (30 seconds)
 

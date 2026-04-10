@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { getRoutes, getStepTransaction } from "@lifi/sdk";
 
+import { insertLedgerEvent, insertYieldSnapshot } from "@/lib/db";
+import { createRequestId, log } from "@/lib/observability";
+import { applyMaxExposure, bpsToPercent, sanitizeSlippageBps } from "@/lib/risk";
 import { NATIVE_TOKEN, USDC_BY_CHAIN, getPreferredDestinationChain, normalizeSymbol } from "@/lib/tokens";
 import type { EarnRouteResponse } from "@/lib/types";
 
 export async function POST(request: Request) {
+  const requestId = createRequestId();
   const body = (await request.json()) as {
     amountUsd?: number;
     strategyId?: string;
@@ -16,8 +20,17 @@ export async function POST(request: Request) {
   };
   const amountUsd = Number(body.amountUsd ?? 0);
   const strategyId = body.strategyId ?? "strategy-safe-0";
+  const walletAddress = body.walletAddress;
+  const maxExposureUsd = Number(process.env.MAX_EXPOSURE_USD ?? "1500");
+  const slippageBps = sanitizeSlippageBps(
+    Number(process.env.MAX_SLIPPAGE_BPS ?? "50"),
+    Number(process.env.MAX_SLIPPAGE_BPS ?? "50"),
+  );
+  const slippage = bpsToPercent(slippageBps);
 
-  if (amountUsd <= 0) {
+  const exposure = applyMaxExposure(amountUsd, maxExposureUsd);
+
+  if (exposure.approvedAmountUsd <= 0) {
     return NextResponse.json({ ok: false, message: "No idle balance detected." }, { status: 400 });
   }
 
@@ -32,12 +45,33 @@ export async function POST(request: Request) {
       "Converting to the best earning asset",
       "Depositing into selected yield strategy",
     ],
-    message: `Success. ${amountUsd.toFixed(2)} USD is now earning in the background using ${strategyId}.`,
+    message: `Success. ${exposure.approvedAmountUsd.toFixed(2)} USD is now earning in the background using ${strategyId}.`,
     routeProvider: "fallback",
   };
 
+  if (exposure.wasCapped && exposure.reason) {
+    payload.steps.unshift(exposure.reason);
+  }
+
   const shouldUseRealLifi = process.env.ENABLE_REAL_LIFI === "true";
   if (!shouldUseRealLifi) {
+    await insertLedgerEvent({
+      eventType: "route-fallback",
+      walletAddress,
+      amountUsd: exposure.approvedAmountUsd,
+      chainId: body.fromChainId,
+      strategyId,
+      routeProvider: "fallback",
+      metadata: { reason: "ENABLE_REAL_LIFI disabled", requestId },
+    }).catch(() => undefined);
+
+    await insertYieldSnapshot({
+      walletAddress,
+      totalEarnedUsd: 2,
+      dailyEarnedUsd: 2,
+      apy: 0,
+    }).catch(() => undefined);
+
     return NextResponse.json(payload);
   }
 
@@ -48,9 +82,17 @@ export async function POST(request: Request) {
 
   const fromTokenAddress = isUsdc ? USDC_BY_CHAIN[fromChainId] : NATIVE_TOKEN;
   const toTokenAddress = isUsdc ? USDC_BY_CHAIN[toChainId] : NATIVE_TOKEN;
-  const walletAddress = body.walletAddress;
-
   if (!walletAddress || !fromTokenAddress || !toTokenAddress || !body.rawAmount) {
+    await insertLedgerEvent({
+      eventType: "route-fallback",
+      walletAddress,
+      amountUsd: exposure.approvedAmountUsd,
+      chainId: fromChainId,
+      strategyId,
+      routeProvider: "fallback",
+      metadata: { reason: "missing execution inputs", requestId },
+    }).catch(() => undefined);
+
     return NextResponse.json(payload);
   }
 
@@ -71,7 +113,7 @@ export async function POST(request: Request) {
       toAddress: walletAddress,
       options: {
         order: "CHEAPEST",
-        slippage: 0.005,
+        slippage,
         allowSwitchChain: true,
       },
     });
@@ -102,8 +144,50 @@ export async function POST(request: Request) {
       },
     };
 
+    await insertLedgerEvent({
+      eventType: "deposit",
+      walletAddress,
+      amountUsd: exposure.approvedAmountUsd,
+      chainId: fromChainId,
+      strategyId,
+      routeProvider: "LI.FI",
+      metadata: { requestId, slippageBps },
+    }).catch(() => undefined);
+
+    await insertYieldSnapshot({
+      walletAddress,
+      totalEarnedUsd: 2,
+      dailyEarnedUsd: 2,
+      apy: 0,
+    }).catch(() => undefined);
+
+    log("info", "Earn route prepared", {
+      requestId,
+      walletAddress,
+      fromChainId,
+      toChainId,
+      strategyId,
+      provider: "LI.FI",
+    });
+
     return NextResponse.json(livePayload);
-  } catch {
+  } catch (error) {
+    log("warn", "Earn route fallback used", {
+      requestId,
+      strategyId,
+      message: error instanceof Error ? error.message : "Unknown LI.FI error",
+    });
+
+    await insertLedgerEvent({
+      eventType: "route-fallback",
+      walletAddress,
+      amountUsd: exposure.approvedAmountUsd,
+      chainId: fromChainId,
+      strategyId,
+      routeProvider: "fallback",
+      metadata: { requestId, reason: "lifi quote/step failed" },
+    }).catch(() => undefined);
+
     return NextResponse.json(payload);
   }
 
