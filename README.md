@@ -1,36 +1,91 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Idle -> Earn
 
-## Getting Started
+Idle -> Earn is a DeFi Mullet app: clean fintech UX in front, powerful DeFi routing in the background.
 
-First, run the development server:
+The user feeling is simple:
+
+"My money just grows automatically."
+
+## Problem
+
+Most people keep funds sitting idle in wallets or app balances because DeFi feels too technical.
+
+## Solution
+
+Idle -> Earn detects idle balances and starts yield generation in one click.
+
+- No protocol dashboards
+- No bridge/swap complexity
+- No crypto jargon-heavy flow
+
+## Tech Stack
+
+- Next.js (App Router) + TypeScript
+- TailwindCSS
+- wagmi + viem for wallet + on-chain reads
+- LI.FI SDK for cross-chain routing integration path
+- React Query for async server state
+- Zustand for local app state
+
+## How It Works
+
+1. User connects wallet.
+2. App scans balances and detects idle funds.
+3. App fetches best strategy from `/api/yield`.
+4. User taps "Start Earning" once.
+5. Backend route (`/api/earn`) simulates routing/swap/bridge/deposit flow.
+6. Dashboard updates with balances and earnings.
+7. User can tap "Withdraw" anytime.
+
+## Core Modules
+
+- WalletConnect component: `src/components/WalletConnect.tsx`
+- BalanceScanner component: `src/components/BalanceScanner.tsx`
+- EarnButton component: `src/components/EarnButton.tsx`
+- Dashboard component: `src/components/Dashboard.tsx`
+- Hook: `src/hooks/useBalances.ts`
+- Hook: `src/hooks/useYieldStrategy.ts`
+- Mock API: `src/app/api/yield/route.ts`
+- Earn API: `src/app/api/earn/route.ts`
+- Withdraw API: `src/app/api/withdraw/route.ts`
+
+## Quick Start
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment Variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Copy `.env.example` into `.env.local` and configure:
 
-## Learn More
+```bash
+NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=
+ENABLE_REAL_LIFI=false
+```
 
-To learn more about Next.js, take a look at the following resources:
+- `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` enables WalletConnect QR connector.
+- `ENABLE_REAL_LIFI=true` enables live LI.FI tool lookup in the yield API.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Demo Script (30 seconds)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Connect wallet.
+2. Show "You have $X sitting idle".
+3. Click "Start Earning".
+4. Explain that routing and protocol actions happen behind the scenes.
+5. Show live dashboard updates and one-click withdraw.
 
-## Deploy on Vercel
+## Bonus Features Included
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Auto-earn toggle
+- Risk selector: Safe / Balanced / Degenerate
+- Notification-style earnings message (for demo clarity)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Future Upgrades
+
+- Real protocol adapter (Aave / Morpho / Yearn)
+- Live APY data aggregator
+- Real transaction orchestration with signed user operations
